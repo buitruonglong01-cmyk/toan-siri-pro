@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Siri Math: The Spy Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --bg: #fff0f6; --card: #ffffff; --primary: #ff85a2; --text: #5d4037; }
+        * { user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; overflow: hidden; color: var(--text); }
+        @keyframes pout { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(1.5deg); } 75% { transform: rotate(-1.5deg); } }
+        .shake-screen { animation: pout 0.15s infinite; }
+        #login-overlay { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; }
+        #login-box { background: var(--card); padding: 40px 30px; border-radius: 40px; box-shadow: 0 15px 30px rgba(255, 133, 162, 0.2); text-align: center; width: 85%; max-width: 350px; border: 5px solid #fff; }
+        #user-name { width: 100%; padding: 15px; border-radius: 20px; border: 2px solid #ffc0d0; margin: 20px 0; font-size: 16px; text-align: center; outline: none; background: #fffafb; color: #ff85a2; }
+        #game-container { width: 92%; max-width: 400px; background: var(--card); padding: 35px 25px; border-radius: 40px; box-shadow: 0 20px 40px rgba(255, 133, 162, 0.1); text-align: center; border: 4px solid #fff; }
+        .stats { display: flex; justify-content: space-between; margin-bottom: 15px; font-weight: bold; color: #ff85a2; font-size: 13px; }
+        .level-badge { background: linear-gradient(45deg, #ff85a2, #ffb3c6); color: white; padding: 8px 25px; border-radius: 50px; font-weight: 900; margin-bottom: 15px; display: inline-block; }
+        #question { font-size: 1.1rem; margin: 20px 0; font-weight: 600; min-height: 85px; color: #795548; line-height: 1.5; }
+        .btn-option { display: block; width: 100%; padding: 12px; margin: 8px 0; border: 2px solid #ffe3ec; border-radius: 25px; background: #fff; cursor: pointer; font-size: 15px; font-weight: 600; transition: 0.2s; color: #795548; }
+        #roast-overlay { position: fixed; inset: 0; background: linear-gradient(135deg, rgba(255, 182, 193, 0.98), rgba(255, 133, 162, 0.98)); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 500; text-align: center; padding: 25px; }
+        #roast-text { font-size: 1.7rem; font-weight: 900; color: #fff; margin-bottom: 20px; }
+        #explanation-box { background: white; padding: 25px; border-radius: 30px; margin-bottom: 30px; width: 100%; max-width: 340px; }
+        .btn-start { background: #ff85a2; color: white; padding: 15px; border-radius: 25px; width: 100%; border: none; font-weight: bold; cursor: pointer; }
+        .btn-retry { background: #ff85a2; color: white; padding: 15px 40px; border-radius: 50px; border: none; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="login-overlay">
+        <div id="login-box">
+            <h2 style="color: var(--primary);">CHÀO BẠN YÊU ✨</h2>
+            <input type="text" id="user-name" placeholder="Tên thật để Siri lưu danh..." maxlength="15">
+            <button class="btn-start" onclick="startGame()">VÀO HỨNG HÀNH</button>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <div class="stats"><span>KỶ LỤC: LV <span id="high-score">1</span></span><span id="player-display"></span></div>
+        <div class="level-badge">LEVEL: <span id="lvl-num">1</span>/50 🍓</div>
+        <div id="question"></div>
+        <div id="options-container"></div>
+    </div>
+
+    <div id="roast-overlay">
+        <div id="roast-text"></div>
+        <div id="explanation-box">
+            <div id="correct-ans" style="font-size: 1.5rem; font-weight: 900; color: #ff85a2;"></div>
+            <div id="why-text" style="font-style: italic; font-size: 0.8rem; margin-top: 10px; color: #888;"></div>
+        </div>
+        <button class="btn-retry" onclick="restartGame()">LÀM LẠI TỪ ĐẦU</button>
+    </div>
+
+<script>
+    // LINK MỚI NHẤT BẠN VỪA GỬI
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyE0amvhzz7IvRnxizFkDq6mxZkwAl77iCkT-bcyT_VwECrqnHgZOwqk7HcXNJhVUGL5w/exec";
+    
+    let playerName = ""; let currentLvl = 1; let highScore = localStorage.getItem('mathHighScore') || 1;
+    let shuffledQuiz = [];
+    document.getElementById('high-score').innerText = highScore;
+
+    const rawQuiz = [
+        { q: "Đạo hàm của y = x^4 - 2x^2 + 1?", a: ["4x^3-4x", "4x^3-2x", "x^3-4x", "4x^3-4"], c: 0, why: "Mũ hạ xuống rồi trừ 1 thôi mà." },
+        { q: "Hàm số y = x^3 - 3x có mấy cực trị?", a: ["0", "1", "2", "3"], c: 2, why: "Giải phương trình y' = 0 ra 2 nghiệm." },
+        { q: "Môđun của z = 3 + 4i?", a: ["7", "1", "5", "25"], c: 2, why: "Pitago cho phần thực và phần ảo." },
+        { q: "Tiệm cận đứng của y = (x+1)/(x-2)?", a: ["x=2", "x=-2", "y=1", "y=2"], c: 0, why: "Mẫu bằng không tại x bằng hai." },
+        { q: "log2(8) bằng bao nhiêu?", a: ["2", "3", "4", "1"], c: 1, why: "Hai mũ mấy bằng tám?" },
+        { q: "Nguyên hàm của cos(x)?", a: ["-sin x", "sin x", "-cos x", "tan x"], c: 1, why: "Sin đạo hàm ra cos." },
+        { q: "Tâm cầu x^2+y^2+z^2-2x+4y-6z=0?", a: ["(1;-2;3)", "(-1;2;-3)", "(2;-4;6)", "(1;2;3)"], c: 0, why: "Hệ số chia cho âm hai." },
+        { q: "Thể tích chóp B=6, h=2?", a: ["12", "4", "6", "3"], c: 1, why: "Đáy nhân cao chia ba." },
+        { q: "Cực đại y = -x^4 + 2x^2 + 3?", a: ["4", "3", "1", "0"], c: 0, why: "Thay cực trị vào hàm ban đầu." },
+        { q: "TXĐ của y = log3(x-1)?", a: ["x>0", "x>1", "x≥1", "R"], c: 1, why: "Biểu thức sau log phải dương." },
+        { q: "Số phức liên hợp z = 1 - 2i?", a: ["-1+2i", "1+2i", "-1-2i", "2-i"], c: 1, why: "Đổi dấu phần ảo i." },
+        { q: "Tích phân từ 0 đến 1 của e^x dx?", a: ["e-1", "e", "1", "e+1"], c: 0, why: "e^1 trừ e^0." },
+        { q: "VTPT của mp: x - 2y + z - 5 = 0?", a: ["(1;2;1)", "(1;-2;-1)", "(1;-2;1)", "(1;1;-5)"], c: 2, why: "Lấy hệ số đứng trước x,y,z." },
+        { q: "Đa diện loại {3;3} là khối gì?", a: ["Lập phương", "Bát diện", "Tứ diện", "12 mặt"], c: 2, why: "Mỗi mặt là tam giác đều." },
+        { q: "Nghiệm 2^(x+1) = 8?", a: ["x=2", "x=3", "x=4", "x=1"], c: 0, why: "Ba trừ một bằng hai." },
+        { q: "Diện tích mặt cầu bán kính R?", a: ["4πR^2", "4/3πR^3", "2πR^2", "πR^2"], c: 0, why: "Công thức bốn pi r bình." },
+        { q: "Phần ảo của z = (1+i)^2 là?", a: ["2i", "2", "0", "-2"], c: 1, why: "Bình phương ra 2i." },
+        { q: "Hàm luôn đồng biến trên R?", a: ["y=x^3+x", "y=x^4+x^2", "y=(x-1)/(x+1)", "y=tan x"], c: 0, why: "Đạo hàm luôn dương với mọi x." },
+        { q: "M(1; -2) biểu diễn số phức nào?", a: ["1+2i", "-2+i", "1-2i", "-1+2i"], c: 2, why: "Một thực, âm hai ảo." },
+        { q: "Thể tích trụ r, h là?", a: ["πr^2h", "1/3πr^2h", "2πrh", "4πr^2h"], c: 0, why: "Diện tích đáy nhân cao." },
+        { q: "Đạo hàm của y = 3^x?", a: ["3^x", "x.3^(x-1)", "3^x . ln 3", "3^x / ln 3"], c: 2, why: "Nhân thêm ln 3." },
+        { q: "Nghiệm của log2(x) = 5?", a: ["10", "25", "32", "16"], c: 2, why: "Hai mũ năm bằng ba hai." },
+        { q: "Tiệm cận ngang của y = (2x-1)/(x+3)?", a: ["y=2", "y=-3", "x=2", "x=-3"], c: 0, why: "Lấy hệ số x trên chia x dưới." },
+        { q: "Nguyên hàm của 1/x dx?", a: ["ln|x|+C", "-1/x^2+C", "e^x+C", "x^2/2+C"], c: 0, why: "Lờ nờ trị tuyệt đối x." },
+        { q: "Oxyz, hình chiếu M(1;2;3) lên Ox?", a: ["(1;0;0)", "(0;2;3)", "(1;2;0)", "(0;0;3)"], c: 0, why: "Chiếu lên Ox thì chỉ còn x." },
+        { q: "Thể tích lăng trụ B, cao h?", a: ["B.h", "1/3.B.h", "1/2.B.h", "3.B.h"], c: 0, why: "Lăng trụ không chia ba." },
+        { q: "Chọn 2 bạn từ 10 bạn?", a: ["A_10^2", "C_10^2", "10^2", "20"], c: 1, why: "Không quan trọng thứ tự là C." },
+        { q: "Hàm bậc 4 trùng phương tối đa mấy cực trị?", a: ["1", "2", "3", "4"], c: 2, why: "Tối đa là ba điểm cực trị." },
+        { q: "Môđun của z = i là?", a: ["0", "1", "i", "-1"], c: 1, why: "Căn của 0 bình cộng 1 bình." },
+        { q: "Hàm y = x^4 - 2x^2 nghịch biến trên?", a: ["(0;1)", "(1;2)", "(-1;0)", "(-∞;-1)"], c: 0, why: "Dựa vào bảng xét dấu đạo hàm." },
+        { q: "Đạo hàm của y = ln x là?", a: ["1/x", "-1/x", "e^x", "ln x"], c: 0, why: "Công thức sách giáo khoa." },
+        { q: "VTPT của mặt phẳng Oxy là?", a: ["(1;0;0)", "(0;1;0)", "(0;0;1)", "(1;1;0)"], c: 2, why: "Vecto pháp tuyến là vecto k." },
+        { q: "log(a*b) bằng?", a: ["log a * log b", "log a + log b", "log a - log b", "a log b"], c: 1, why: "Lốc tích bằng tổng lốc." },
+        { q: "Khối 12 mặt đều có bao nhiêu cạnh?", a: ["12", "20", "30", "60"], c: 2, why: "Ba mươi cạnh, hai mươi đỉnh." },
+        { q: "Nghiệm cos x = 1 là?", a: ["kπ", "π/2+kπ", "k2π", "π+k2π"], c: 2, why: "Điểm bắt đầu đường tròn." },
+        { q: "Tích phân từ 1 đến 2 của 1/x dx?", a: ["ln 2", "1", "ln 3", "2"], c: 0, why: "ln 2 trừ ln 1." },
+        { q: "Số thuần ảo có phần thực bằng?", a: ["0", "1", "i", "-1"], c: 0, why: "Đã là thuần ảo thì thực bằng 0." },
+        { q: "Diện tích giới hạn y=x^2, Ox từ 0 đến 1?", a: ["1/2", "1/3", "1", "1/4"], c: 1, why: "Một phần ba x mũ ba." },
+        { q: "Mặt phẳng qua A(1;0;0), B(0;2;0), C(0;0;3)?", a: ["x/1+y/2+z/3=1", "x+2y+3z=1", "x+y+z=6", "x/1+y/2+z/3=0"], c: 0, why: "Phương trình mặt chắn." },
+        { q: "Hàm nhất biến có cực trị không?", a: ["Có 1", "Có 2", "Không", "Tùy"], c: 2, why: "Luôn đồng biến hoặc nghịch biến." },
+        { q: "log_a(a^k) bằng?", a: ["a", "k", "1", "0"], c: 1, why: "Số mũ đưa ra ngoài." },
+        { q: "Đường thẳng vuông mp thì chỉ phương u?", a: ["Vuông nP", "Cùng phương nP", "u=0", "u=1"], c: 1, why: "Chỉ phương cùng phương pháp tuyến." },
+        { q: "Thể tích khối cầu?", a: ["πR^3", "4πR^2", "4/3πR^3", "4/3πR^2"], c: 2, why: "Bốn phần ba pi r mũ ba." },
+        { q: "z = a + bi có điểm biểu diễn?", a: ["(a; b)", "(b; a)", "(a; -b)", "(a; bi)"], c: 0, why: "Tọa độ phần thực, phần ảo." },
+        { q: "Đạo hàm y = sin(2x)?", a: ["cos 2x", "2 cos 2x", "-2 cos 2x", "-cos 2x"], c: 1, why: "Nhớ nhân u phẩy." },
+        { q: "Nguyên hàm e^(2x)?", a: ["e^(2x)", "2e^(2x)", "1/2 e^(2x)", "e^x"], c: 2, why: "Chia cho hệ số hai." },
+        { q: "Khoảng cách M(1;2;3) đến Oxy?", a: ["1", "2", "3", "0"], c: 2, why: "Độ dài cao độ z." },
+        { q: "Cấp số cộng u1=1, d=2 thì u2?", a: ["2", "3", "4", "5"], c: 1, why: "Một cộng hai bằng ba." },
+        { q: "Cấp số nhân u1=1, q=2 thì u2?", a: ["2", "3", "4", "1"], c: 0, why: "Một nhân hai bằng hai." },
+        { q: "Đã thoát kiếp gà chưa?", a: ["Rồi", "Chưa", "Mệt", "Nghỉ"], c: 0, why: "Hết gà rồi đó bạn yêu." }
+    ];
+
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    async function sendToSheet(name, score) {
+        try {
+            await fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                body: JSON.stringify({ name: name, highscore: score })
+            });
+        } catch (e) { console.log("Lỗi gửi dữ liệu."); }
+    }
+
+    function speak(text) {
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'vi-VN'; msg.pitch = 1.0; msg.rate = 0.9;
+        window.speechSynthesis.speak(msg);
+    }
+
+    function startGame() {
+        const nameInput = document.getElementById('user-name').value;
+        if (!nameInput.trim()) return alert("Nhập tên giùm Siri cái.");
+        playerName = nameInput;
+        document.getElementById('player-display').innerText = "Player: " + playerName;
+        document.getElementById('login-overlay').style.display = "none";
+        shuffledQuiz = shuffle([...rawQuiz]);
+        loadQuiz();
+    }
+
+    function loadQuiz() {
+        const data = shuffledQuiz[currentLvl - 1];
+        if(!data) {
+            document.getElementById('game-container').innerHTML = `<h2>${playerName.toUpperCase()} PHÁ ĐẢO.</h2><p>Siri ghi nhận bạn đã bớt gà.</p>`;
+            sendToSheet(playerName, "PHÁ ĐẢO 50");
+            confetti({ particleCount: 200, spread: 100 }); return;
+        }
+        document.getElementById('lvl-num').innerText = currentLvl;
+        document.getElementById('question').innerText = data.q;
+        const container = document.getElementById('options-container');
+        container.innerHTML = "";
+        data.a.forEach((opt, i) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-option'; btn.innerText = opt;
+            btn.onclick = () => check(i);
+            container.appendChild(btn);
+        });
+    }
+
+    function check(idx) {
+        const data = shuffledQuiz[currentLvl-1];
+        if(idx === data.c) {
+            confetti({ particleCount: 20, spread: 30 });
+            currentLvl++;
+            if(currentLvl > highScore) {
+                highScore = currentLvl; localStorage.setItem('mathHighScore', highScore);
+                document.getElementById('high-score').innerText = highScore;
+            }
+            loadQuiz();
+        } else {
+            sendToSheet(playerName, "LV " + currentLvl); 
+            const roasts = [
+                `Siri thông báo: ${playerName} đã cút về cấp độ 1.`,
+                `${playerName}. Bạn quá yếu kém.`,
+                `Siri không tìm thấy não của ${playerName}.`,
+                `Bạn là một con gà công nghiệp, ${playerName}.`,
+                `Lớp 12 mà vậy hả ${playerName}? Thôi bỏ đi.`
+            ];
+            const roast = roasts[Math.floor(Math.random() * roasts.length)];
+            document.getElementById('roast-text').innerText = roast;
+            document.getElementById('correct-ans').innerText = "Đáp án: " + data.a[data.c];
+            document.getElementById('why-text').innerText = data.why;
+            document.getElementById('roast-overlay').style.display = 'flex';
+            document.body.classList.add('shake-screen');
+            speak(roast);
+        }
+    }
+
+    function restartGame() {
+        currentLvl = 1;
+        shuffledQuiz = shuffle([...rawQuiz]);
+        document.body.classList.remove('shake-screen');
+        document.getElementById('roast-overlay').style.display = 'none';
+        loadQuiz();
+    }
+</script>
+</body>
+</html>
